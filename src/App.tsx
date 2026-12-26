@@ -1,414 +1,364 @@
-import { BrowserRouter, Routes, Route, useNavigate, useParams, Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Share2, Copy, Check, Clock, Eye, LockKeyhole, AlertTriangle } from 'lucide-react';
-import { CreateSecretPayload, CreateSecretResponse, SecretStatus, RevealResponse } from './types';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, Check, Copy, Eye, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { openSecret, parseLink, seal, unlock } from './crypto.ts';
+import { DURATIONS, ID, MAX_BYTES } from './format.ts';
 
-// Utility for classNames
-const cn = (...classes: (string | undefined)[]) => classes.filter(Boolean).join(' ');
+function takeFragment() {
+  const fragment = location.hash;
+  if (!fragment) return null;
+  history.replaceState(null, '', '/');
+  try {
+    return parseLink(fragment);
+  } catch {
+    return false as const;
+  }
+}
+const incoming = takeFragment();
+const bytes = (s: string) => new TextEncoder().encode(s).length;
 
-function Home() {
-  const [content, setContent] = useState('');
-  const [validityMs, setValidityMs] = useState<number>(0);
-  const [loading, setLoading] = useState(false);
-  const [createdSecret, setCreatedSecret] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [inputCode, setInputCode] = useState('');
-  
-  const navigate = useNavigate();
+async function post(path: string, body: object) {
+  return fetch('/api/' + path, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!content.trim()) return;
-    
-    setLoading(true);
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [state, set] = useState('');
+  async function copy() {
     try {
-      const payload: CreateSecretPayload = { content, validityMs };
-      const res = await fetch('/api/secrets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data: CreateSecretResponse = await res.json();
-      if (data.id) {
-        setCreatedSecret(data.id);
-        setContent('');
-      } else {
-        alert(data.error || 'Failed to create secret');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('Network error');
-    } finally {
-      setLoading(false);
+      await navigator.clipboard.writeText(value);
+      set('Copied');
+    } catch {
+      set('Select and copy manually');
     }
-  };
-
-  const shareUrl = createdSecret ? `${window.location.origin}/view/${createdSecret}` : '';
-
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy', err);
-    }
-  };
-
-  const handleAccess = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (inputCode.trim()) {
-      navigate(`/view/${inputCode.trim()}`);
-    }
-  };
-
+    setTimeout(() => set(''), 3000);
+  }
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-12">
-      <div className="text-center space-y-4">
-        <div className="inline-flex items-center justify-center p-3 bg-zinc-900 rounded-full mb-2">
-          <Shield className="w-8 h-8 text-emerald-400" />
-        </div>
-        <h1 className="text-4xl font-bold tracking-tight text-white">Share a Secret</h1>
-        <p className="text-zinc-400 text-lg">
-          Create passwords or notes that self-destruct after being viewed exactly once.
-        </p>
-      </div>
-
-      <AnimatePresence mode="wait">
-        {!createdSecret ? (
-          <motion.div 
-            key="create-form"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="space-y-8"
-          >
-            <form onSubmit={handleCreate} className="space-y-6 bg-zinc-900/50 border border-zinc-800 p-6 md:p-8 rounded-2xl shadow-xl">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-zinc-300">Secret Content</label>
-                <textarea
-                  required
-                  rows={4}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Paste your password, private key, or confidential note here..."
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all resize-none font-mono text-sm"
-                />
-              </div>
-
-              <div className="space-y-4">
-                 <label className="text-sm font-medium text-zinc-300">Self-Destruction Timer</label>
-                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                    {[
-                      { label: 'One Time Only', value: 0 },
-                      { label: '10 Minutes', value: 10 * 60 * 1000 },
-                      { label: '30 Minutes', value: 30 * 60 * 1000 },
-                      { label: '1 Hour', value: 60 * 60 * 1000 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setValidityMs(opt.value)}
-                        className={cn(
-                          "p-3 rounded-xl border transition-all flex flex-col items-center justify-center gap-2",
-                          validityMs === opt.value 
-                            ? "bg-emerald-500/10 border-emerald-500/50 text-emerald-400" 
-                            : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-300"
-                        )}
-                      >
-                         {opt.value === 0 ? <Eye className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                         {opt.label}
-                      </button>
-                    ))}
-                 </div>
-                 <p className="text-xs text-zinc-500 flex items-center gap-1.5 mt-2">
-                   <AlertTriangle className="w-3.5 h-3.5" />
-                   Regardless of the timer, the secret will permanently destroy itself after the very first view.
-                 </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || !content.trim()}
-                className="w-full bg-white text-black hover:bg-zinc-200 py-3.5 rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-2 focus:ring-offset-zinc-900 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loading ? 'Encrypting...' : 'Generate Secret Link'}
-                <LockKeyhole className="w-4 h-4" />
-              </button>
-            </form>
-
-            <div className="pt-8 border-t border-zinc-800 text-center">
-               <p className="text-sm text-zinc-400 mb-4">Already have a secret code?</p>
-               <form onSubmit={handleAccess} className="flex gap-2 max-w-sm mx-auto">
-                 <input 
-                   type="text" 
-                   value={inputCode}
-                   onChange={e => setInputCode(e.target.value)}
-                   placeholder="Enter secret code..." 
-                   className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                 />
-                 <button 
-                  type="submit"
-                  disabled={!inputCode.trim()}
-                  className="bg-zinc-800 text-white px-4 py-2 rounded-lg font-medium hover:bg-zinc-700 disabled:opacity-50 transition-colors"
-                 >
-                   Open
-                 </button>
-               </form>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div 
-            key="success-view"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="space-y-6 bg-zinc-900/50 border border-zinc-800 p-8 rounded-2xl shadow-xl text-center"
-          >
-             <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Check className="w-8 h-8" />
-             </div>
-             
-             <h2 className="text-2xl font-semibold text-white">Ready to Share</h2>
-             <p className="text-zinc-400">Share this link or code. It will only work once.</p>
-
-             <div className="space-y-4 pt-4 text-left">
-               <div className="space-y-2">
-                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Secret URL</label>
-                 <div className="flex bg-zinc-950 border border-zinc-800 rounded-lg p-1">
-                   <input 
-                     readOnly 
-                     value={shareUrl} 
-                     className="bg-transparent flex-1 px-3 text-emerald-400 text-sm font-mono focus:outline-none min-w-0"
-                   />
-                   <button 
-                     onClick={() => copyToClipboard(shareUrl)}
-                     className="bg-zinc-800 hover:bg-zinc-700 text-white px-3 py-2 rounded text-sm font-medium transition-colors flex items-center gap-2"
-                   >
-                     {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                     {copied ? 'Copied' : 'Copy'}
-                   </button>
-                 </div>
-               </div>
-
-               <div className="space-y-2">
-                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Secret Code</label>
-                 <div className="flex bg-zinc-950 border border-zinc-800 rounded-lg p-3 justify-between items-center">
-                   <code className="text-emerald-400 font-mono tracking-widest text-lg font-bold">{createdSecret}</code>
-                 </div>
-               </div>
-             </div>
-
-             <div className="pt-6">
-               <button 
-                 onClick={() => setCreatedSecret(null)}
-                 className="text-zinc-400 hover:text-white text-sm transition-colors decoration-zinc-500 underline underline-offset-4"
-               >
-                 Create another secret
-               </button>
-             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <button className="primary" type="button" onClick={copy}>
+      {state === 'Copied' ? <Check /> : <Copy />}
+      {state || label}
+    </button>
   );
 }
 
-function ViewSecret() {
-  const { id } = useParams<{ id: string }>();
-  const [status, setStatus] = useState<SecretStatus | null>(null);
-  const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [revealing, setRevealing] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const navigate = useNavigate();
+function Compose() {
+  const [message, write] = useState('');
+  const [pass, setPass] = useState('');
+  const [protect, setProtect] = useState(false);
+  const [ttl, choose] = useState(DURATIONS[0]);
+  const [error, warn] = useState('');
+  const [busy, wait] = useState(false);
+  const [link, share] = useState<{ url: string; expires: number }>();
+  const [site, setSite] = useState<string | null>();
+  const [token, setToken] = useState('');
+  const [revision, reset] = useState(0);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const size = bytes(message);
 
   useEffect(() => {
-    if (!id) return;
-    const fetchStatus = async () => {
-      try {
-        const res = await fetch(`/api/secrets/${id}/status`);
-        const data = await res.json();
-        if (data.error) {
-           setError(data.error);
-        } else {
-           setStatus(data);
-        }
-      } catch (err) {
-        setError('Network error checking status');
-      } finally {
-        setLoading(false);
-      }
+    const controller = new AbortController();
+    fetch('/api/config', { cache: 'no-store', signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const { siteKey } = (await r.json()) as { siteKey: string | null };
+        if (siteKey !== null && !siteKey) throw Error();
+        setSite(siteKey);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) warn('Service unavailable. Refresh to retry.');
+      });
+    function receive(e: MessageEvent) {
+      if (
+        !frame.current ||
+        e.origin !== location.origin ||
+        e.source !== frame.current.contentWindow ||
+        e.data?.type !== 'challenge'
+      )
+        return;
+      setToken(e.data.token || '');
+      warn(e.data.token === null ? 'Verification failed. Refresh and allow Cloudflare Turnstile.' : '');
+    }
+    window.addEventListener('message', receive);
+    return () => {
+      controller.abort();
+      window.removeEventListener('message', receive);
     };
-    fetchStatus();
-  }, [id]);
+  }, []);
 
-  const handleReveal = async () => {
-    if (!id) return;
-    setRevealing(true);
+  const ready =
+    Boolean(message.trim()) &&
+    size <= MAX_BYTES &&
+    (!protect || pass.trim().length >= 12) &&
+    (site === null || !!token);
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!ready || busy) return;
+    warn('');
+    wait(true);
     try {
-      const res = await fetch(`/api/secrets/${id}/reveal`, { method: 'POST' });
-      const data: RevealResponse = await res.json();
-      if (data.error) {
-        setError(data.error);
-      } else if (data.content) {
-        setContent(data.content);
-      }
-    } catch (err) {
-       setError('Failed to reveal secret');
+      const { payload, envelope } = await seal(message, protect ? pass : '');
+      const res = await post('create', { payload, ttl, token });
+      if (res.status === 429) return warn('Too many requests. Try again in one minute.');
+      if (!res.ok) throw Error();
+      const { id, expires } = (await res.json()) as { id: string; expires: number };
+      if (!ID.test(id)) throw Error();
+      share({ url: location.origin + '/#v1.' + id + '.' + envelope, expires });
+      write('');
+      setPass('');
+    } catch {
+      warn('Could not create a link. Check your connection or try again later.');
     } finally {
-       setRevealing(false);
+      wait(false);
+      setToken('');
+      reset((n) => n + 1);
     }
-  };
-
-  const copyToClipboard = async () => {
-    if (content) {
-      await navigator.clipboard.writeText(content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const handleAcknowledge = () => {
-     navigate('/');
-  };
-
-  if (loading) {
-    return (
-      <div className="py-20 flex items-center justify-center">
-        <div className="animate-pulse flex items-center gap-3 text-zinc-400">
-           <LockKeyhole className="w-5 h-5" />
-           Checking secure link...
-        </div>
-      </div>
-    );
   }
 
-  if (error) {
+  if (link)
     return (
-      <div className="max-w-md mx-auto text-center space-y-6 bg-zinc-900 border border-zinc-800 p-8 rounded-2xl">
-        <div className="w-16 h-16 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto">
-           <AlertTriangle className="w-8 h-8" />
-        </div>
-        <h2 className="text-xl font-bold text-white">Secret Unavailable</h2>
-        <p className="text-zinc-400">{error}</p>
-        <Link to="/" className="inline-block bg-zinc-800 hover:bg-zinc-700 text-white px-6 py-3 rounded-lg font-medium transition-colors">
-          Go Back Home
-        </Link>
-      </div>
+      <>
+        <h1>Link ready</h1>
+        <p>
+          Share only with your recipient. The link expires after one reveal or at{' '}
+          {new Date(link.expires * 1000).toLocaleString()}, whichever comes first.
+        </p>
+        <section>
+          <label htmlFor="link">Private link</label>
+          <textarea id="link" readOnly rows={4} value={link.url} onFocus={(e) => e.target.select()} />
+          {protect && <p className="notice">Send the passphrase separately, for example by phone.</p>}
+          <CopyButton value={link.url} label="Copy private link" />
+        </section>
+        <a href="/">Create another secret</a>
+      </>
     );
-  }
 
-  if (content === null) {
-    return (
-      <div className="max-w-xl mx-auto space-y-8">
-        <div className="text-center space-y-4">
-           <div className="inline-flex items-center justify-center p-4 bg-orange-500/10 text-orange-500 rounded-full mb-2">
-             <Eye className="w-10 h-10" />
-           </div>
-           <h2 className="text-3xl font-bold tracking-tight text-white">You've received a secret</h2>
-           <p className="text-zinc-400 text-lg">
-             This message will self-destruct. You can only view it once.
-             If you refresh the page, it will be gone forever.
-           </p>
-        </div>
-
-        <div className="bg-zinc-900/50 border border-zinc-800 p-6 rounded-2xl text-center space-y-6 shadow-xl">
-           <button 
-             onClick={handleReveal}
-             disabled={revealing}
-             className="w-full bg-orange-500 hover:bg-orange-600 text-white py-4 rounded-xl font-bold text-lg transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50"
-           >
-             {revealing ? 'Decrypting...' : 'Reveal Secret Now'}
-           </button>
-           {status?.expiresAt && (
-             <p className="text-sm text-zinc-500 flex items-center justify-center gap-2">
-                <Clock className="w-4 h-4" />
-                Expires if not viewed by: {new Date(status.expiresAt).toLocaleTimeString()}
-             </p>
-           )}
-        </div>
-      </div>
-    );
-  }
-
-  // Content revealed state
   return (
-    <motion.div 
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="max-w-2xl mx-auto space-y-6"
-    >
-      <div className="bg-zinc-900 border border-zinc-800 p-8 rounded-2xl shadow-2xl relative overflow-hidden">
-        {/* Decorative corner warning */}
-        <div className="absolute top-0 right-0 bg-red-500 text-white text-[10px] font-bold px-3 py-1 uppercase tracking-wider rounded-bl-lg">
-          Destroyed from server
-        </div>
-        
-        <div className="space-y-6">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-               <Shield className="w-5 h-5 text-emerald-400" />
-               Confidential Content
-            </h2>
-            <button 
-              onClick={copyToClipboard}
-              className="bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-            >
-              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-              {copied ? 'Copied to clipboard' : 'Copy Content'}
-            </button>
+    <>
+      <h1>Share a secret</h1>
+      <p>Send an encrypted note that can be retrieved once.</p>
+      <form onSubmit={create} autoComplete="off">
+        <fieldset disabled={busy}>
+          <div className="row">
+            <label htmlFor="message">Secret message</label>
+            <small className={size > MAX_BYTES ? 'error' : ''}>
+              {size.toLocaleString()} / 8,192 bytes
+            </small>
           </div>
-
-          <div className="bg-zinc-950 border border-zinc-800 p-6 rounded-xl overflow-x-auto">
-            <pre className="text-emerald-400 font-mono text-sm whitespace-pre-wrap word-break-break-word">
-              {content}
-            </pre>
+          <textarea
+            id="message"
+            required
+            rows={5}
+            value={message}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            placeholder="Type or paste your note…"
+            onChange={(e) => write(e.target.value)}
+          />
+          <div className="caption">Expire if unopened after</div>
+          <div className="times">
+            {DURATIONS.map((seconds, i) => (
+              <button
+                type="button"
+                aria-pressed={ttl === seconds}
+                key={seconds}
+                onClick={() => choose(seconds)}
+              >
+                {['10 min', '30 min', '1 hour', '24 hours'][i]}
+              </button>
+            ))}
           </div>
-          
-          <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 flex gap-3 text-red-200 text-sm">
-             <AlertTriangle className="w-5 h-5 shrink-0 text-red-400" />
-             <p>
-               This secret has been permanently deleted from the server. Once you leave or refresh this page, you will not be able to recover it.
-             </p>
-          </div>
-
-          <button 
-             onClick={handleAcknowledge}
-             className="w-full mt-4 bg-white hover:bg-zinc-200 text-black py-4 rounded-xl font-bold transition-all"
-          >
-             I understand this is copied and can not be shown again
+          <label className="option">
+            <input
+              type="checkbox"
+              checked={protect}
+              onChange={(e) => {
+                setProtect(e.target.checked);
+                setPass('');
+              }}
+            />
+            <KeyRound /> Add a passphrase
+          </label>
+          {protect && (
+            <>
+              <input
+                aria-label="Passphrase"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={256}
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+                placeholder="At least 12 characters"
+              />
+              <small>Use several random words. Send them through a different channel.</small>
+            </>
+          )}
+          {site && (
+            <iframe
+              key={revision}
+              title="Cloudflare verification"
+              ref={frame}
+              src={'/challenge?sitekey=' + encodeURIComponent(site)}
+            />
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={!ready}>
+            {busy ? 'Encrypting…' : 'Create private link'}
+            <ArrowRight />
           </button>
-        </div>
-      </div>
-    </motion.div>
+          <small className="center">
+            {protect
+              ? 'The recipient needs the full link and passphrase.'
+              : 'Anyone with the full link can reveal the note.'}
+          </small>
+        </fieldset>
+      </form>
+    </>
+  );
+}
+
+function Reveal({ link }: { link: ReturnType<typeof parseLink> }) {
+  const [pass, setPass] = useState('');
+  const [busy, wait] = useState(false);
+  const [error, warn] = useState('');
+  const [message, show] = useState('');
+  const [ended, end] = useState('');
+  async function reveal(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    wait(true);
+    warn('');
+    let key: CryptoKey;
+    try {
+      key = await unlock(link.envelope, pass);
+    } catch {
+      wait(false);
+      warn('Check the passphrase and link. Nothing was retrieved.');
+      return;
+    }
+    setPass('');
+    try {
+      const res = await post('reveal', { id: link.id });
+      if (res.status === 429) return warn('Too many requests. Try again in one minute.');
+      if (res.status === 404) return end('This link has expired, was already used, or is invalid.');
+      if (!res.ok) throw Error();
+      const { payload } = (await res.json()) as { payload: string };
+      try {
+        show(await openSecret(payload, key));
+      } catch {
+        end('Decryption failed. The link has been used. Ask for a new one.');
+      }
+    } catch {
+      warn('Delivery failed. The link may have been used. Retry or ask for a new one.');
+    } finally {
+      wait(false);
+    }
+  }
+  if (ended)
+    return (
+      <>
+        <h1>Secret unavailable</h1>
+        <p role="alert">{ended}</p>
+        <a href="/">Create a secret</a>
+      </>
+    );
+  if (message)
+    return (
+      <>
+        <h1>Your secret</h1>
+        <p>The link has been used. Copy the note before leaving.</p>
+        <section>
+          <pre>{message}</pre>
+          <CopyButton value={message} label="Copy message" />
+        </section>
+        <button className="text" onClick={() => location.replace('/')}>
+          Clear and close
+        </button>
+      </>
+    );
+  return (
+    <>
+      <h1>One private note</h1>
+      <p>Reveal it when you're ready. You can retrieve it only once.</p>
+      <form onSubmit={reveal} autoComplete="off">
+        {link.protected && (
+          <>
+            <label htmlFor="pass">Passphrase from sender</label>
+            <input
+              id="pass"
+              type="password"
+              required
+              maxLength={256}
+              autoComplete="off"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+            />
+            <small>A wrong passphrase won't use the link.</small>
+          </>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy || (link.protected && !pass)}>
+          <Eye />
+          {busy ? 'Opening…' : 'Reveal secret'}
+        </button>
+      </form>
+    </>
   );
 }
 
 export default function App() {
+  useEffect(() => {
+    // A restored back/forward cache entry must not redisplay an old secret or link.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) location.replace('/');
+    };
+    const change = () => location.reload();
+    window.addEventListener('pageshow', restore);
+    window.addEventListener('hashchange', change);
+    return () => {
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('hashchange', change);
+    };
+  }, []);
   return (
-    <BrowserRouter>
-      <div className="min-h-screen bg-black text-zinc-100 font-sans selection:bg-emerald-500/30">
-        <header className="border-b border-zinc-900 bg-black/50 backdrop-blur-xl sticky top-0 z-50">
-          <div className="max-w-5xl mx-auto px-6 h-16 flex items-center gap-3">
-             <Shield className="w-6 h-6 text-emerald-500" />
-             <Link to="/" className="font-bold text-lg tracking-tight">WhisperLink</Link>
-          </div>
-        </header>
-
-        <main className="max-w-5xl mx-auto px-6 py-12 md:py-20">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/view/:id" element={<ViewSecret />} />
-            <Route path="*" element={
-              <div className="text-center py-20 text-zinc-500">
-                Page not found
-              </div>
-            } />
-          </Routes>
-        </main>
-      </div>
-    </BrowserRouter>
+    <>
+      <header>
+        <a href="/">
+          <ShieldCheck /> WhisperLink
+        </a>
+      </header>
+      <main>
+        {!window.crypto?.subtle ? (
+          <p>Open this page over HTTPS in a modern browser.</p>
+        ) : incoming === false ? (
+          <>
+            <h1>Incomplete link</h1>
+            <p>Ask the sender for the complete link, including everything after #.</p>
+          </>
+        ) : incoming ? (
+          <Reveal link={incoming} />
+        ) : (
+          <Compose />
+        )}
+        <footer>
+          <LockKeyhole /> Encrypted in your browser · One-time retrieval
+        </footer>
+      </main>
+    </>
   );
 }

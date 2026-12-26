@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "whisperlink-ots",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "vars": { "MODE": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "whisperlink-ots",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "ratelimits": [
+    { "name": "CREATE_LIMIT", "namespace_id": "78101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "REVEAL_LIMIT", "namespace_id": "78102", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

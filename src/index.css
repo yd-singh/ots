@@ -1,7 +1,218 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
-@import "tailwindcss";
-
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #f4f5f6;
+  background: #0b0d10;
+  color-scheme: dark;
+  --green: #70ebc3;
+  --edge: #343a42;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p,
+pre,
+fieldset {
+  margin: 0;
+}
+header {
+  border-bottom: 1px solid #242930;
+  padding: 18px 6vw;
+}
+a,
+button,
+label,
+footer,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+header a {
+  width: max-content;
+  color: white;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+header svg {
+  color: var(--green);
+  width: 26px;
+  height: 26px;
+}
+main {
+  max-width: 580px;
+  margin: clamp(32px, 8vh, 100px) auto;
+  padding: 0 18px;
+  text-align: center;
+}
+h1 {
+  font-size: clamp(32px, 6vw, 44px);
+  line-height: 1.15;
+  letter-spacing: -1.5px;
+}
+p {
+  color: #b4bbc6;
+  margin: 12px 0 26px;
+}
+form,
+section {
+  background: #15181e;
+  border: 1px solid #2a3039;
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 28px);
+  text-align: left;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.row {
+  justify-content: space-between;
+}
+label,
+.caption {
+  font-size: 14px;
+  font-weight: 600;
+}
+small,
+footer {
+  font-size: 13px;
+  color: #a5aeba;
+}
+small {
+  display: block;
+}
+textarea,
+input[type='password'],
+pre {
+  display: block;
+  font: 15px/1.55 ui-monospace, monospace;
+  width: 100%;
+  margin: 10px 0 20px;
+  border-radius: 11px;
+  background: #0b0e12;
+  border: 1px solid var(--edge);
+  padding: 13px;
+  color: white;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  resize: vertical;
+}
+input[type='password'] {
+  margin-bottom: 6px;
+}
+pre {
+  max-height: 48vh;
+  overflow: auto;
+}
+.times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin: 10px 0 22px;
+}
+button,
+a {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  color: var(--green);
+  background: none;
+  text-decoration: none;
+  justify-content: center;
+  border: 0;
+}
+button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  padding: 0 5px;
+}
+.times button {
+  color: #d0d6df;
+  border: 1px solid var(--edge);
+}
+.times [aria-pressed='true'] {
+  background: #11352d;
+  color: var(--green);
+  border-color: #4dba9a;
+}
+.option {
+  cursor: pointer;
+}
+.option input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+}
+svg {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+.primary {
+  width: 100%;
+  margin-top: 22px;
+  background: var(--green);
+  color: #03241e;
+  font-size: 16px;
+  padding: 14px;
+}
+button:not(:disabled):hover,
+a:hover {
+  filter: brightness(1.15);
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+:disabled {
+  cursor: default;
+}
+button:disabled {
+  opacity: 0.52;
+}
+.center {
+  text-align: center;
+  margin-top: 12px;
+}
+iframe {
+  border: 0;
+  width: 100%;
+  height: 88px;
+  margin-top: 14px;
+  display: block;
+}
+.error {
+  color: #ffad9f;
+}
+p.error,
+.notice {
+  margin: 15px 0;
+  font-size: 14px;
+}
+main a,
+.text {
+  margin: 20px auto;
+  font-size: 15px;
+}
+footer {
+  justify-content: center;
+  margin-top: 28px;
+}
+@media (max-width: 420px) {
+  .times {
+    grid-template-columns: 1fr 1fr;
+  }
+  textarea,
+  input[type='password'] {
+    font-size: 16px;
+  }
+  footer {
+    font-size: 12px;
+  }
 }

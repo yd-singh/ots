@@ -1,6 +1,0 @@
-{
-  "name": "One-Time Secret Sharer",
-  "description": "Securely share passwords or secrets that self-destruct after being viewed once.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
