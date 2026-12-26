@@ -1,36 +1,41 @@
-# WhisperLink
+# How WhisperLink works
 
-Share a short text note through a link that works for one retrieval. A good fit is a temporary Wi-Fi password or a short-lived access code that the sender can replace. Use a password manager for long-lived credentials and a dedicated secrets manager for production keys.
+WhisperLink lets you send a short note through a link designed for one retrieval. Use it for something you can replace, like a temporary guest Wi-Fi password.
 
-## What it handles
+> **Disclaimer**
+>
+> WhisperLink is provided as is. It makes no guarantees about confidentiality, delivery, availability, one-time access or permanent deletion. If losing the note or exposing it could cause harm, use a dedicated secure sharing service instead.
 
-| Feature | Behaviour |
-| --- | --- |
-| Content | Plain text, including Unicode and line breaks. Up to 8,192 UTF-8 bytes. No files or rich text. |
-| Lifetime | 10 minutes by default, or 30 minutes, 1 hour or 24 hours. Every link expires. |
-| Sharing | A complete link. No accounts or separate lookup codes. Links from the older in-memory version won't work. |
-| Optional passphrase | 12–256 characters in the form. Use several random words and share them through a different channel. |
-| Opening | Opening the page or generating an ordinary link preview doesn't retrieve the message. The recipient must select **Reveal secret**. |
-| Retrieval | The first valid request removes the encrypted note from the live database. Concurrent requests cannot retrieve the same row twice. |
-| Browser | A modern browser with JavaScript and Web Crypto over HTTPS. The app removes the fragment from the address bar on load. After refreshing, reopen the original link if it hasn't been used. |
+## Sending and opening a note
 
-## Who can read a note?
+1. **Write your note and choose an expiry.** You can send up to 8,192 bytes of plain text. File uploads aren’t supported. Links default to 10 minutes. You can also choose 30 minutes, 1 hour or 24 hours.
+2. **Send the full link privately.** Without a passphrase, anyone who gets the link may read the note first. For extra protection, add a passphrase and share it another way. For example, send the link by chat and give the passphrase by phone.
+3. **Select Reveal secret when ready.** Opening the page alone normally leaves the note available. When you select Reveal, the app requests the encrypted note and asks the database to delete it in the same operation. A connection failure can use up the link before you see the note.
 
-The sender's browser generates a fresh 256-bit key and encrypts the text with AES-GCM. The key travels in the part of the link after `#`, which browsers omit from HTTP requests. The app sends the encrypted note, expiry choice and a Turnstile token to a Cloudflare Worker. Cloudflare D1 stores a SHA-256 hash of the random 128-bit link ID, the encrypted payload and the expiry time.
+## Security considerations
 
-**Anyone with the complete link can read an unprotected note first.** The app doesn't verify the recipient's identity. Chat history, link scanners, browser extensions and synced clipboards may have access to the full link. Use a separate passphrase when that matters.
+- **Check who you’re sending it to.** WhisperLink doesn’t verify the recipient’s identity. Chat history, link scanners, browser extensions and synced clipboards may expose the full link.
+- **Choose a strong passphrase.** Use several unrelated random words. The form accepts 12–256 characters. The app checks the passphrase in your browser before requesting the note. Someone with the link could still use up the link without reading the note, or try to guess a weak passphrase offline.
+- **Copies can outlive the link.** Expiry doesn’t clear an open tab, clipboard, screenshot or forwarded copy. There’s no read receipt, link revocation or passphrase reset.
+- **Keep high-risk information out.** Avoid production keys, recovery phrases, banking credentials and medical records. Use a password manager or an approved system for sensitive data.
 
-With a passphrase, the browser protects the key using PBKDF2-SHA-256 (600,000 iterations, random salt) and AES-GCM. It checks the passphrase locally before requesting the note. A typo in the app leaves the note available. A person holding the link can still consume the encrypted payload, and a weak passphrase can be guessed offline. There is no passphrase reset.
+## What happens to your data?
 
-## Where the guarantees end
+**In your browser.** The app uses AES-256-GCM to encrypt your note before upload. The part of the link after `#` carries the key or a passphrase-protected copy of it. Browsers normally leave that part out of the request to the server. The app removes it from the address bar, so keep the original link if you need to reopen an unused note.
 
-- **One retrieval can still mean zero successful reads.** D1 deletes and returns the row in one statement. If delivery fails, the link is damaged or the tab closes after retrieval, the sender may need to create another link.
-- **The recipient controls copies.** The app can't prevent screenshots, copying or forwarding. Expiry doesn't erase a revealed note from an open tab or clipboard.
-- **Deletion applies to the live database.** Expired notes are immediately ineligible for retrieval. A scheduled task removes expired rows every 15 minutes when the service is available. [D1 recovery history](https://developers.cloudflare.com/d1/reference/time-travel/) can retain encrypted data. Restoring an earlier database snapshot can make previously consumed, unexpired links usable again.
-- **Trust the devices and the delivered code.** Encryption protects stored content if the key stays private. It can't protect against a compromised device, browser, hosting account or altered application code. The service can observe network metadata, timing and approximate message length. The app includes no analytics and doesn't log message bodies or link IDs.
-- **Availability is limited.** Production uses Cloudflare Turnstile on creation. Approximate per-IP limits are 5 creation attempts and 20 reveal attempts per minute per Cloudflare location. Shared networks can hit these limits together. Provider quotas and outages may interrupt delivery.
-- **No recovery or audit trail.** There is no inbox, revocation dashboard, read receipt, identity check or recovery service. Avoid irreplaceable secrets, regulated records and workflows that require proof of delivery or guaranteed erasure.
+**On the server.** Cloudflare D1 stores the encrypted note, a hash of its random ID and the expiry time. The service may observe metadata such as request timing, IP address and approximate note size. Cloudflare Turnstile checks for automated submissions when you create a link.
 
-## Repository
+**After expiry or retrieval.** The service checks expiry on retrieval. Cleanup runs on a 15-minute schedule, but outages can delay it. Encrypted data may remain in [database recovery history](https://developers.cloudflare.com/d1/reference/time-travel/). Restoring an earlier backup could make a used link work again before it expires.
 
-The React client lives in `src/`. The Worker, database migration and deployment tools live in `worker/`, `migrations/` and `scripts/`. The project uses Node.js 24 or newer. Static hosting alone cannot enforce one-time retrieval.
+**On either device.** A compromised browser, device or website can expose the note or its key. Encryption alone can’t prevent this.
+
+## Technical details
+
+The browser generates a fresh 256-bit key for each note. With a passphrase, it uses PBKDF2-SHA-256 with a random salt and 600,000 iterations to derive a key that protects the note key. The Worker generates a random 128-bit ID and stores its SHA-256 hash. The service allows approximately 5 creation attempts and 20 retrieval attempts per minute per IP address at each Cloudflare location. Shared networks, provider quotas and outages can interrupt access.
+
+[WhisperLink source on GitHub](https://github.com/yd-singh/ots) · You can inspect the code here. The published source alone doesn’t verify which version is running on this site.
+
+<!-- Development notes -->
+## Development
+
+The React client lives in `src/`. The Worker, database migration and deployment tools live in `worker/`, `migrations/` and `scripts/`. Use Node.js 24 or newer. The build generates the public [How it works page](https://ots.ydsingh.in/how-it-works) from the portion of this README above the development notes.

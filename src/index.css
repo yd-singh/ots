@@ -18,7 +18,12 @@ fieldset {
 }
 header {
   border-bottom: 1px solid #242930;
-  padding: 18px 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 10px clamp(12px, 5vw, 96px);
 }
 a,
 button,
@@ -40,6 +45,21 @@ header svg {
   color: var(--green);
   width: 26px;
   height: 26px;
+}
+header .header-link {
+  min-height: 44px;
+  gap: 4px;
+  color: var(--green);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.header-link svg {
+  width: 17px;
+  height: 17px;
+}
+.header-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 main {
   max-width: 580px;
@@ -205,6 +225,10 @@ footer {
   margin-top: 28px;
 }
 @media (max-width: 420px) {
+  header a {
+    font-size: 17px;
+    gap: 5px;
+  }
   .times {
     grid-template-columns: 1fr 1fr;
   }

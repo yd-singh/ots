@@ -25,6 +25,7 @@
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.0.4",
+    "marked": "16.4.2",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "wrangler": "4.131.2"

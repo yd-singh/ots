@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Copy, Eye, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Copy, Eye, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { openSecret, parseLink, seal, unlock } from './crypto.ts';
 import { DURATIONS, ID, MAX_BYTES } from './format.ts';
 
@@ -140,7 +140,7 @@ function Compose() {
   return (
     <>
       <h1>Share a secret</h1>
-      <p>Send an encrypted note that can be retrieved once.</p>
+      <p>Share an encrypted note with a single-use link.</p>
       <form onSubmit={create} autoComplete="off">
         <fieldset disabled={busy}>
           <div className="row">
@@ -290,7 +290,7 @@ function Reveal({ link }: { link: ReturnType<typeof parseLink> }) {
   return (
     <>
       <h1>One private note</h1>
-      <p>Reveal it when you're ready. You can retrieve it only once.</p>
+      <p>Reveal it when you're ready. You may not be able to open it again.</p>
       <form onSubmit={reveal} autoComplete="off">
         {link.protected && (
           <>
@@ -304,7 +304,7 @@ function Reveal({ link }: { link: ReturnType<typeof parseLink> }) {
               value={pass}
               onChange={(e) => setPass(e.target.value)}
             />
-            <small>A wrong passphrase won't use the link.</small>
+            <small>Your browser checks the passphrase before requesting the note.</small>
           </>
         )}
         {error && (
@@ -340,6 +340,15 @@ export default function App() {
       <header>
         <a href="/">
           <ShieldCheck /> WhisperLink
+        </a>
+        <a
+          className="header-link"
+          href="/how-it-works"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="How it works (opens in a new tab)"
+        >
+          How it works <ArrowUpRight aria-hidden="true" />
         </a>
       </header>
       <main>
